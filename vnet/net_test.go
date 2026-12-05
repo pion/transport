@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -1064,4 +1065,31 @@ func TestNetVirtual(t *testing.T) { //nolint:gocyclo,cyclop,maintidx
 
 		assert.NoError(t, router.Stop(), "should succeed")
 	})
+}
+
+func TestNewNetConcurrentMACAddress(t *testing.T) {
+	const numNets = 8
+	macs := make([]string, numNets)
+
+	var wg sync.WaitGroup
+	for i := range numNets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			nw, err := NewNet(&NetConfig{})
+			assert.NoError(t, err)
+
+			eth0, err := nw.InterfaceByName("eth0")
+			assert.NoError(t, err)
+			macs[i] = eth0.HardwareAddr.String()
+		}()
+	}
+	wg.Wait()
+
+	seen := make(map[string]struct{}, numNets)
+	for _, mac := range macs {
+		_, dup := seen[mac]
+		assert.False(t, dup, "duplicate MAC address %s", mac)
+		seen[mac] = struct{}{}
+	}
 }
