@@ -13,9 +13,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/pion/transport/v5"
 )
+
+const macAddrBase uint64 = 0xBEEFED910200
 
 const (
 	lo0String = "lo0String"
@@ -31,23 +34,22 @@ const (
 )
 
 var (
-	macAddrCounter                 uint64 = 0xBEEFED910200 //nolint:gochecknoglobals
-	errNoInterface                        = errors.New("no interface is available")
-	errUnexpectedNetwork                  = errors.New("unexpected network")
-	errCantAssignRequestedAddr            = errors.New("can't assign requested address")
-	errUnknownNetwork                     = errors.New("unknown network")
-	errNoRouterLinked                     = errors.New("no router linked")
-	errInvalidPortNumber                  = errors.New("invalid port number")
-	errUnexpectedTypeSwitchFailure        = errors.New("unexpected type-switch failure")
-	errBindFailedFor                      = errors.New("bind failed for")
-	errEndPortLessThanStart               = errors.New("end port is less than the start")
-	errPortSpaceExhausted                 = errors.New("port space exhausted")
+	macAddrCounter                 atomic.Uint64 //nolint:gochecknoglobals
+	errNoInterface                 = errors.New("no interface is available")
+	errUnexpectedNetwork           = errors.New("unexpected network")
+	errCantAssignRequestedAddr     = errors.New("can't assign requested address")
+	errUnknownNetwork              = errors.New("unknown network")
+	errNoRouterLinked              = errors.New("no router linked")
+	errInvalidPortNumber           = errors.New("invalid port number")
+	errUnexpectedTypeSwitchFailure = errors.New("unexpected type-switch failure")
+	errBindFailedFor               = errors.New("bind failed for")
+	errEndPortLessThanStart        = errors.New("end port is less than the start")
+	errPortSpaceExhausted          = errors.New("port space exhausted")
 )
 
 func newMACAddress() net.HardwareAddr {
 	b := make([]byte, 8)
-	binary.BigEndian.PutUint64(b, macAddrCounter)
-	macAddrCounter++
+	binary.BigEndian.PutUint64(b, macAddrBase+macAddrCounter.Add(1)-1)
 
 	return b[2:]
 }
