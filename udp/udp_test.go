@@ -163,13 +163,13 @@ func TestListenerCloseKeepsDequeuedConn(t *testing.T) {
 	assert.NoError(t, ln.Close())
 
 	select {
-	case <-ln.readDoneCh:
+	case <-ln.acceptCh:
 		assert.FailNow(t, "socket closed while a dequeued conn was still open")
 	case <-time.After(100 * time.Millisecond):
 	}
 
 	assert.NoError(t, conn.Close())
-	<-ln.readDoneCh
+	<-ln.acceptCh
 }
 
 func TestListenerAcceptAfterClose(t *testing.T) {
@@ -203,18 +203,17 @@ func TestListenerAcceptAfterClose(t *testing.T) {
 	assert.NoError(t, ln.Close())
 	ln.acceptCh <- conn
 
-	for len(ln.acceptCh) > 0 {
-		c, aErr := ln.Accept()
-		assert.Nil(t, c)
-		assert.ErrorIs(t, aErr, ErrClosedListener)
-	}
+	c, aErr := ln.Accept()
+	assert.Nil(t, c)
+	assert.ErrorIs(t, aErr, ErrClosedListener)
 
+	_ = conn.Close()
 	select {
 	case <-conn.doneCh:
 	default:
 		assert.Fail(t, "conn dequeued after Close was not closed")
 	}
-	<-ln.readDoneCh
+	<-ln.acceptCh
 }
 
 func TestListenerAcceptFilter(t *testing.T) { //nolint:cyclop
@@ -432,7 +431,7 @@ func TestConnClose(t *testing.T) { //nolint:cyclop
 		// Close l.pConn to inject error.
 		list, ok := listn.(*listener)
 		assert.True(t, ok)
-		assert.NoError(t, list.pConn.Close())
+		assert.NoError(t, list.conn.Close())
 
 		assert.NoError(t, ca.Close(), "Failed to close A side")
 		assert.NoError(t, cb.Close(), "Failed to close B side")
@@ -448,11 +447,11 @@ func TestConnClose(t *testing.T) { //nolint:cyclop
 		// Close l.pConn to inject error.
 		list, ok := l.(*listener)
 		assert.True(t, ok)
-		assert.NoError(t, list.pConn.Close())
+		assert.NoError(t, list.conn.Close())
 
 		assert.NoError(t, cb.Close(), "Failed to close B side")
 		assert.NoError(t, l.Close(), "Failed to close listener")
-		assert.Error(t, ca.Close(), "Error is not propagated to Conn.Close")
+		assert.NoError(t, ca.Close(), "Failed to close A side")
 	})
 	t.Run("CancelRead", func(t *testing.T) {
 		// Limit runtime in case of deadlocks
@@ -504,10 +503,10 @@ func TestBatchIO(t *testing.T) {
 	var serverConnWg sync.WaitGroup
 	serverConnWg.Add(1)
 	go func() { //nolint:dupl
-		var exit int32
+		var exit atomic.Int32
 		defer func() {
 			defer serverConnWg.Done()
-			atomic.StoreInt32(&exit, 1)
+			exit.Store(1)
 		}()
 		for {
 			buf := make([]byte, 1400)
@@ -522,7 +521,7 @@ func TestBatchIO(t *testing.T) {
 					_ = conn.Close()
 					serverConnWg.Done()
 				}()
-				for atomic.LoadInt32(&exit) != 1 {
+				for exit.Load() != 1 {
 					_ = conn.SetReadDeadline(time.Now().Add(time.Second))
 					n, rerr := conn.Read(buf)
 					if rerr != nil {

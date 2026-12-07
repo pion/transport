@@ -15,6 +15,8 @@ import (
 	"golang.org/x/net/ipv6"
 )
 
+const sendMTU = 1500
+
 // BatchWriter represents conn can write messages in batch.
 type BatchWriter interface {
 	WriteBatch(ms []ipv4.Message, flags int) (int, error)
