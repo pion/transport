@@ -133,6 +133,8 @@ linters:
         - b []byte
   exclusions:
     generated: lax
+    paths:
+      - internal/third_party
     rules:
       - linters:
           - forbidigo
@@ -148,6 +150,9 @@ formatters:
     - goimports        # Goimports does everything that gofmt does. Additionally it checks unused imports
   exclusions:
     generated: lax
+    paths:
+      - internal/third_party
 issues:
   max-same-issues: 0
   max-issues-per-linter: 0
+
