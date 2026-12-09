@@ -34,7 +34,7 @@ func tryCheckRoutinesLoop(tb testing.TB, failMessage string) {
 	try := 0
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
-	for range ticker.C {
+	for ; ; <-ticker.C {
 		runtime.GC()
 		routines := getRoutines()
 		if len(routines) == 0 {
